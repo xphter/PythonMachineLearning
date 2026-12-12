@@ -389,6 +389,29 @@ def trendAccuracy(Y : np.ndarray, T : np.ndarray) -> float:
     return float(np.sum(np.sign(diffY) == np.sign(diffT))) / diffT.size;
 
 
+#########################
+# n is sample number, m is distribution number, d is dimention of target value
+# W: distribution weight, n×m
+# M: distribution mean, n×m×d
+# V: distribution variance, n×m×d
+# Y: target value, n×d
+#########################
+def gaussianMixtureLogLikelihood(W : np.ndarray, M : np.ndarray, V : np.ndarray, Y : np.ndarray, varianceEpsilon : float = 1e-8, likelihoodEpsilon : float = 1e-38) -> np.ndarray:
+    varianceEpsilon = max(0.0, varianceEpsilon);
+    likelihoodEpsilon = max(0.0, likelihoodEpsilon);
+
+    if varianceEpsilon > 0:
+        V = V + varianceEpsilon;
+
+    P = np.exp(-0.5 * Y.shape[-1] * math.log(2 * math.pi) - 0.5 * np.sum(np.log(V) + np.square(np.expand_dims(Y, axis = -2) - M) / V, axis = -1));
+    L = np.sum(W * P, axis = -1);
+
+    if likelihoodEpsilon > 0:
+        L += likelihoodEpsilon;
+
+    return np.log(L);
+
+
 def labelSmoothing(T : np.ndarray, alpha : float = 0.1) -> np.ndarray:
     if len(T.shape) < 2:
         # T is a 1-D label vector
