@@ -381,6 +381,14 @@ def softmaxWithCrossEntropyErrorGradient1D(Y : np.ndarray, T : np.ndarray, M : O
     return dX;
 
 
+def trendAccuracy(Y : np.ndarray, T : np.ndarray) -> float:
+    if Y.shape != T.shape:
+        raise ValueError("the shapes is not same.");
+
+    diffY, diffT = np.diff(Y, axis = 0), np.diff(T, axis = 0);
+    return float(np.sum(np.sign(diffY) == np.sign(diffT))) / diffT.size;
+
+
 def labelSmoothing(T : np.ndarray, alpha : float = 0.1) -> np.ndarray:
     if len(T.shape) < 2:
         # T is a 1-D label vector
