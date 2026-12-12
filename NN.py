@@ -5039,6 +5039,69 @@ class IdentityWithPearsonCorrLoss(NetLossBase):
         return dY, ;
 
 
+class GaussianMixtureNegativeLogLikelihoodLoss(NetLossBase):
+    def __init__(self, varianceEpsilon : float = 1e-8, likelihoodEpsilon : float = 1e-38):
+        super().__init__();
+
+        self._varianceEpsilon = max(0.0, varianceEpsilon);
+        self._likelihoodEpsilon = max(0.0, likelihoodEpsilon);
+        self._log2piHalf = -0.5 * math.log(2 * math.pi);
+        self._C, self._C2 = np.empty(0), np.empty(0);
+        self._W, self._P, self._L, self._V = np.empty(0), np.empty(0), np.empty(0), np.empty(0);
+    
+
+    @property
+    def name(self) -> str:
+        return "GaussianMixtureNllLoss";
+
+
+    #########################
+    # n is samples number, m is distributions number, d is dimention of target value
+    # W: distribution weight, n×m
+    # M: distribution mean, n×m×d
+    # V: distribution variance, n×m×d
+    # Y: target value, n×d
+    #########################
+    def forward(self, *data: np.ndarray) -> float:
+        W, M, V, Y = data[: 4];
+
+        if self._varianceEpsilon > 0:
+            V = V + self._varianceEpsilon;
+
+        C = np.expand_dims(Y, axis = -2) - M;
+        C2 = np.square(C);
+
+        P = np.exp(Y.shape[-1] * self._log2piHalf - 0.5 * np.sum(np.log(V) + C2 / V, axis = -1));
+        L = np.sum(W * P, axis = -1);
+
+        if self._likelihoodEpsilon > 0:
+            L += self._likelihoodEpsilon;
+
+        self._C, self._C2 = C, C2;
+        self._W, self._P, self._L, self._V = W, P, L, V;
+
+        self._loss = float(-np.mean(np.log(L)));
+
+        if not math.isfinite(self._loss):
+            raise ValueError("loss");
+
+        return self._loss;
+
+
+    def backward(self) -> Tuple[np.ndarray, ...]:
+        N = len(self._W);
+        
+        L = np.expand_dims(self._L, axis = -1);
+        dL = -1.0 / N / L;
+        dW = dL * self._P;
+        dP = dL * self._W;
+        dF = np.expand_dims(dP * self._P, axis = -1);
+        dM = dF * self._C  / self._V;
+        dV = dF * (self._C2  - self._V) / (2 * np.square(self._V));
+
+        return dW, dM, dV;
+
+
 class AggregateNetParamHandler(INetParamHandler):
     def __init__(self, *handlers : INetParamHandler):
         self._handlers = handlers;

@@ -2178,6 +2178,8 @@ def unitTest():
     # testIdentityWithPearsonCorrLossGradient1();
     # testIdentityWithPearsonCorrLossGradient2();
     # testIdentityWithPearsonCorrLossGradient3();
+    testGaussianMixtureNegativeLogLikelihoodLoss1();
+    testGaussianMixtureNegativeLogLikelihoodLossGradient1();
     # testPReluLayer1();
     # testPReluLayer2();
     # testPReluLayerGradient1();
@@ -2449,7 +2451,7 @@ def sumAll(*X : np.ndarray) -> float:
     return sum([float(np.sum(x)) for x in X]);
 
 
-def getErrorText(title : str, x1 : np.ndarray, x2 : np.ndarray) -> str:
+def getErrorText(title : str, x1 : Union[np.ndarray, float], x2 : Union[np.ndarray, float]) -> str:
     return f", {title}: {np.sum(np.fabs(x1 - x2))}({np.linalg.norm(x1 - x2) / (np.linalg.norm(x1) + np.linalg.norm(x2))})";
 
 
@@ -3613,6 +3615,45 @@ def testIdentityWithPearsonCorrLossGradient3():
     dX1 = m.backward()[0];
     dXN = numericGradient(lambda x: m.forward(x, T), X);
     print(f"IdentityWithPearsonCorrLoss, numericGradient3 {getErrorText('dX error', dX1, dXN)}");
+    print("\n");
+
+
+def testGaussianMixtureNegativeLogLikelihoodLoss1():
+    N, M, D = 32, 8, 16;
+    W1, M1, V1, Y1 = softmax(np.random.randn(N, M)), np.random.randn(N, M, D), np.fabs(np.random.randn(N, M, D)) + 1e-4, np.random.randn(N, D);
+    m = GaussianMixtureNegativeLogLikelihoodLoss();
+    loss1 = m.forward(W1, M1, V1, Y1);
+    dW1, dM1, dV1 = m.backward();
+
+    loss2 = -np.mean(gaussianMixtureLogLikelihood(W1, M1, V1, Y1));
+
+    W2, M2, V2, Y2 = torch.tensor(W1, requires_grad = True), torch.tensor(M1, requires_grad = True), torch.tensor(V1, requires_grad = True), torch.tensor(Y1, requires_grad = False);
+    normal = torch.distributions.Normal(M2, torch.sqrt(V2));
+
+    L = torch.logsumexp(torch.log(W2) + torch.sum(normal.log_prob(torch.unsqueeze(Y2, dim = -2).repeat(1, M, 1)), dim = -1), dim = -1);
+    loss3 = -torch.mean(L);
+
+    loss3.backward();
+    loss3 = float(loss3.detach().numpy());
+    dW2 = W2.grad.detach().numpy(); # type: ignore
+    dM2 = M2.grad.detach().numpy(); # type: ignore
+    dV2 = V2.grad.detach().numpy(); # type: ignore
+
+    print(f"GaussianMixtureNegativeLogLikelihoodLoss, value1 {getErrorText('loss2 error', loss1, loss2)} {getErrorText('loss3 error', loss1, loss3)} {getErrorText('dW error', dW1, dW2)} {getErrorText('dM error', dM1, dM2)} {getErrorText('dV error', dV1, dV2)}");
+    print("\n");
+
+
+def testGaussianMixtureNegativeLogLikelihoodLossGradient1():
+    N, M, D = 32, 8, 16;
+    W, M, V, Y = softmax(np.random.randn(N, M)), np.random.randn(N, M, D), np.fabs(np.random.randn(N, M, D)) + 0.1, np.random.randn(N, D);
+    m = GaussianMixtureNegativeLogLikelihoodLoss();
+    m.forward(W, M, V, Y);
+    dW1, dM1, dV1 = m.backward();
+
+    dWN = numericGradient(lambda x: m.forward(x, M, V, Y), W);
+    dMN = numericGradient(lambda x: m.forward(W, x, V, Y), M);
+    dVN = numericGradient(lambda x: m.forward(W, M, x, Y), V);
+    print(f"GaussianMixtureNegativeLogLikelihoodLoss, numericGradient1 {getErrorText('dW error', dW1, dWN)} {getErrorText('dM error', dM1, dMN)} {getErrorText('dV error', dV1, dVN)}");
     print("\n");
 
 
